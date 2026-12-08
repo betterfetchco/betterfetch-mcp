@@ -1,0 +1,54 @@
+{
+  "name": "@betterfetch/mcp",
+  "version": "0.1.0",
+  "description": "Official BetterFetch MCP server \u2014 scrape Amazon (structured JSON) and any website (clean Markdown) with 1-click onboarding.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc && chmod +x dist/index.js",
+    "prepare": "npm run build",
+    "start": "node dist/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/betterfetchco/betterfetch-mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "scraping",
+    "amazon",
+    "markdown",
+    "betterfetch",
+    "ai-agents"
+  ],
+  "author": "BetterFetch <hello@betterfetch.co>",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/betterfetchco/betterfetch-mcp/issues"
+  },
+  "homepage": "https://github.com/betterfetchco/betterfetch-mcp#readme",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "bin": {
+    "betterfetch-mcp": "dist/index.js",
+    "mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
