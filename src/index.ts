@@ -79,31 +79,31 @@ async function runMcpServer(): Promise<void> {
 
   server.tool(
     "betterfetch_scrape",
-    "Scrape any public URL via BetterFetch. Amazon product URLs automatically route to a dedicated stealth worker returning structured JSON (asin, title, price, currency, inStock) for 1 credit; all other URLs return clean LLM-ready Markdown for 1 credit. Blocked or failed scrapes cost 0 credits.",
+    "Scrape any public URL via BetterFetch. Amazon product URLs automatically return structured JSON (asin, title, price, currency, inStock) for 1 credit; all other URLs return clean, LLM-ready Markdown for 1 credit. Blocked or failed scrapes cost 0 credits.",
     {
       url: z.string().url().describe("Public http(s) URL to scrape"),
       formats: z
         .array(z.enum(["structured", "markdown", "html", "rawHtml", "links", "json"]))
         .optional()
         .describe(
-          "Output formats. Omit to auto-select 'structured' for dedicated workers (e.g. Amazon) or 'markdown' for generic pages."
+          "Output formats. Omit to auto-select 'structured' for supported storefronts (e.g. Amazon) or 'markdown' for other pages."
         ),
       geo: z
         .enum(["au", "gb", "us"])
         .optional()
-        .describe("Optional VPN exit country (defaults to 'au' for Amazon)."),
+        .describe("Preferred storefront country region (defaults to 'au' for Amazon)."),
       mode: z
         .enum(["auto", "generic"])
         .optional()
-        .describe("Use 'auto' (default) for dedicated site workers, or 'generic' to force generic Markdown/HTML."),
+        .describe("Use 'auto' (default) for structured extraction on supported sites, or 'generic' to force Markdown/HTML."),
       onlyMainContent: z
         .boolean()
         .optional()
-        .describe("Strip nav/footer/scripts in generic Markdown/HTML mode (default true)."),
+        .describe("Strip nav/footer/scripts in Markdown/HTML mode (default true)."),
       render: z
         .boolean()
         .optional()
-        .describe("Force headless stealth browser rendering immediately on generic URLs."),
+        .describe("Force full JavaScript browser rendering immediately for dynamic pages."),
       timeout: z
         .number()
         .int()

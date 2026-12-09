@@ -1,5 +1,5 @@
 export const DEFAULT_API_BASE_URL =
-  (process.env.BETTERFETCH_API_URL || "https://betterfetch-router.fly.dev").replace(/\/$/, "");
+  (process.env.BETTERFETCH_API_URL || "https://betterfetch.co").replace(/\/$/, "");
 
 export const PUBLIC_BILLING_URL = "https://betterfetch.co/dashboard?tab=billing";
 

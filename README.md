@@ -2,10 +2,10 @@
 
 Official Model Context Protocol (MCP) server for **[BetterFetch](https://betterfetch.co)** — web data infrastructure built for hard sites.
 
-- **Amazon structured extraction for 1 credit:** `amazon.*` product URLs automatically route to a dedicated stealth Camoufox worker returning deterministic `asin`, `title`, `price`, `priceValue`, `currency`, `availability`, and `inStock`.
-- **Clean Markdown for any public website:** Automatic 3-tier escalation (`direct` → `vpn` → `browser`) with navs, scripts, and footers stripped.
-- **0 credits on failures:** Captchas, blocks, SSRF rejections, and timeouts never deduct from your balance.
-- **1-click browser login:** No manual JSON editing required — connect in 15 seconds with 1,500 free credits/month.
+- **Amazon structured extraction for 1 credit:** `amazon.*` product URLs automatically return clean `asin`, `title`, `price`, `priceValue`, `currency`, `availability`, and `inStock` JSON.
+- **Clean Markdown for any public website:** Automatically handles JavaScript rendering and anti-bot checks, stripping menus, scripts, and footers into LLM-ready Markdown.
+- **0 credits on failures:** Blocked, invalid, or timed-out scrapes never deduct from your balance.
+- **1-click browser login:** No manual JSON editing required — connect in under 30 seconds with 1,500 free credits/month.
 
 ---
 
