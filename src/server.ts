@@ -150,8 +150,12 @@ export function createServer(): McpServer {
           timeout: args.timeout,
         });
       } catch (err) {
+        // No response (dropped connection or client-side timeout): the router may still
+        // finish the scrape and keep the credit.
         return textResult(
-          `${describeError(toApiError(err, DEFAULT_API_BASE_URL), { key, surface: "mcp", action: "Scrape" })}\n0 credits charged.`,
+          `${describeError(toApiError(err, DEFAULT_API_BASE_URL), { key, surface: "mcp", action: "Scrape" })}\n` +
+            "No response arrived, so the scrape may still have completed and used a credit. " +
+            "Call betterfetch_usage to check the balance before retrying.",
           true
         );
       }

@@ -183,6 +183,16 @@ describe("with BETTERFETCH_API_KEY in the client config", () => {
     assert.match(text, /0 credits/);
   });
 
+  test("with no response it doesn't claim 0 credits: the scrape may have run, so check betterfetch_usage", async () => {
+    mock.respond(SCRAPE, { destroy: true });
+    const { result, text } = await scrape(client);
+    assert.equal(result.isError, true);
+    assert.match(text, /Could not reach BetterFetch/);
+    assert.doesNotMatch(text, /0 credits/, text);
+    assert.match(text, /may still have/);
+    assert.match(text, /betterfetch_usage/);
+  });
+
   test("401 tells the user to remove or replace BETTERFETCH_API_KEY in the MCP config", async () => {
     mock.respond(SCRAPE, { status: 401, body: { detail: "Invalid or revoked API key" } });
     const { result, text } = await scrape(client);
