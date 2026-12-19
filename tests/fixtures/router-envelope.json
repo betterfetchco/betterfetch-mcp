@@ -1,0 +1,272 @@
+{
+  "_source": "Error bodies the fleet/router-contract router (1e75b9e, betterfetch_router.errors) sends, captured with FastAPI TestClient. retryAfter is the Retry-After header.",
+  "value_error_geo": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "geo: unknown geo 'de': use a short code (au/gb/us) or a known full name (Australia, United Kingdom, United States)",
+      "requestId": "req_e6651daa30cf4a788c6851eaca1b3af1",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "value_error",
+          "loc": [
+            "body",
+            "geo"
+          ],
+          "msg": "Value error, unknown geo 'de': use a short code (au/gb/us) or a known full name (Australia, United Kingdom, United States)",
+          "input": "de",
+          "ctx": {
+            "error": {}
+          }
+        }
+      ]
+    }
+  },
+  "extra_forbidden": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "Unknown field 'foo'",
+      "requestId": "req_e5de6d1ac2d544558d8aad335f1f2405",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "body",
+            "foo"
+          ],
+          "msg": "Extra inputs are not permitted",
+          "input": 1
+        }
+      ]
+    }
+  },
+  "missing_url": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "Missing required field 'url'",
+      "requestId": "req_93501d163a6146b3a594f014ca9f485c",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "url"
+          ],
+          "msg": "Field required",
+          "input": {}
+        }
+      ]
+    }
+  },
+  "json_invalid": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "Request body is not valid JSON",
+      "requestId": "req_9a53609d919c4f0b8fb2173ed8d3c063",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "json_invalid",
+          "loc": [
+            "body",
+            1
+          ],
+          "msg": "JSON decode error",
+          "input": {},
+          "ctx": {
+            "error": "Expecting property name enclosed in double quotes"
+          }
+        }
+      ]
+    }
+  },
+  "list_index": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "formats: unknown format 'pdf' (supported: markdown, html, rawHtml, links, json, structured)",
+      "requestId": "req_9e4e8aa1429c42439bd05bca6f1520c3",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "value_error",
+          "loc": [
+            "body",
+            "formats"
+          ],
+          "msg": "Value error, unknown format 'pdf' (supported: markdown, html, rawHtml, links, json, structured)",
+          "input": [
+            "pdf"
+          ],
+          "ctx": {
+            "error": {}
+          }
+        }
+      ]
+    }
+  },
+  "many": {
+    "status": 400,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "invalid_request",
+      "error": "Missing required field 'url'; Unknown field 'foo'; Unknown field 'bar'; and 2 more",
+      "requestId": "req_f37bc2d6494043259bbd4cd999af40f3",
+      "creditsUsed": 0,
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "url"
+          ],
+          "msg": "Field required",
+          "input": {
+            "foo": 1,
+            "bar": 2,
+            "baz": 3,
+            "qux": 4
+          }
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "body",
+            "foo"
+          ],
+          "msg": "Extra inputs are not permitted",
+          "input": 1
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "body",
+            "bar"
+          ],
+          "msg": "Extra inputs are not permitted",
+          "input": 2
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "body",
+            "baz"
+          ],
+          "msg": "Extra inputs are not permitted",
+          "input": 3
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "body",
+            "qux"
+          ],
+          "msg": "Extra inputs are not permitted",
+          "input": 4
+        }
+      ]
+    }
+  },
+  "unauthorized": {
+    "status": 401,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "unauthorized",
+      "error": "Invalid or revoked API key",
+      "requestId": "req_335b236d1fa04e75a9b098fb982135c1",
+      "creditsUsed": 0,
+      "detail": "Invalid or revoked API key"
+    }
+  },
+  "auth_failure_throttle": {
+    "status": 429,
+    "retryAfter": "60",
+    "body": {
+      "success": false,
+      "errorCode": "rate_limited",
+      "error": "Too many failed API key attempts from this address; retry after 60 seconds",
+      "requestId": "req_4b57cf2442774384adc0a749191ff35d",
+      "creditsUsed": 0,
+      "retryAfter": 60,
+      "detail": "Too many failed API key attempts from this address; retry after 60 seconds"
+    }
+  },
+  "pairing_start_throttle": {
+    "status": 429,
+    "retryAfter": "60",
+    "body": {
+      "success": false,
+      "errorCode": "rate_limited",
+      "error": "Too many pairing requests from this address; retry after 60 seconds",
+      "requestId": "req_b8dde45fc1ee412a87d260131189d120",
+      "creditsUsed": 0,
+      "retryAfter": 60,
+      "detail": "Too many pairing requests from this address; retry after 60 seconds"
+    }
+  },
+  "pairing_poll_throttle": {
+    "status": 429,
+    "retryAfter": "60",
+    "body": {
+      "success": false,
+      "errorCode": "rate_limited",
+      "error": "Too many pairing polls from this address; retry after 60 seconds",
+      "requestId": "req_d2dd6bb41cdb44548e1f68c5630f5288",
+      "creditsUsed": 0,
+      "retryAfter": 60,
+      "detail": "Too many pairing polls from this address; retry after 60 seconds"
+    }
+  },
+  "account_rpm": {
+    "status": 429,
+    "retryAfter": "60",
+    "body": {
+      "success": false,
+      "errorCode": "rate_limited",
+      "error": "Rate limit exceeded (1 requests/min)",
+      "requestId": "req_ccf2c3074370440189fc43c53ec15c21",
+      "creditsUsed": 0,
+      "retryAfter": 60,
+      "detail": "rate limit exceeded (1 requests/min)"
+    }
+  },
+  "credits_exhausted": {
+    "status": 402,
+    "retryAfter": null,
+    "body": {
+      "success": false,
+      "errorCode": "credits_exhausted",
+      "error": "Credit balance exhausted on the free plan. Upgrade at https://betterfetch.co/dashboard?tab=billing",
+      "requestId": "req_f01b4575faa3409d96beb169973e8160",
+      "creditsUsed": 0,
+      "planId": "free",
+      "creditsRemaining": 0,
+      "upgradeUrl": "https://betterfetch.co/dashboard?tab=billing",
+      "detail": {
+        "errorCode": "credits_exhausted",
+        "error": "Credit balance exhausted on the free plan. Upgrade at https://betterfetch.co/dashboard?tab=billing",
+        "planId": "free",
+        "creditsRemaining": 0,
+        "upgradeUrl": "https://betterfetch.co/dashboard?tab=billing"
+      }
+    }
+  }
+}

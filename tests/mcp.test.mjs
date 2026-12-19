@@ -192,6 +192,20 @@ describe("with BETTERFETCH_API_KEY in the client config", () => {
     assert.match(text, /remove|replace/i);
   });
 
+  test("a backend 401 or an edge 403 doesn't tell the user to remove a working key", async () => {
+    mock.respond(
+      SCRAPE,
+      { status: 401, body: { detail: "invalid bearer token", handler: "generic", operation: "scrape", creditsUsed: 0 } },
+      { status: 403, contentType: "text/html", body: "<html><body>Forbidden</body></html>" }
+    );
+    for (const status of [401, 403]) {
+      const { result, text } = await scrape(client);
+      assert.equal(result.isError, true);
+      assert.match(text, new RegExp(`HTTP ${status}`));
+      assert.doesNotMatch(text, /BETTERFETCH_API_KEY|remove|replace/, text);
+    }
+  });
+
   test("betterfetch_usage with a revoked key gives the same guidance, not a raw HTTP dump", async () => {
     mock.respond(ACCOUNT, { status: 401, body: { detail: "Invalid or revoked API key" } });
     const result = await client.callTool({ name: "betterfetch_usage", arguments: {} });

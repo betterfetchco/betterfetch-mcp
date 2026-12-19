@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { describeError, isRetryable, parseApiError, parseRetryAfter, toApiError } from "../dist/errors.js";
 
 const headers = (entries = {}) => new Headers(entries);
+/** Bodies captured from the fleet/router-contract router; see `_source` in the file. */
+const ENVELOPES = JSON.parse(readFileSync(new URL("./fixtures/router-envelope.json", import.meta.url), "utf8"));
+const envKey = { value: "k", source: "env" };
+const fileKey = { value: "k", source: "file" };
 
 describe("parseApiError: current router bodies ({detail})", () => {
   test("401 detail string", () => {
@@ -146,6 +151,48 @@ describe("describeError", () => {
   test("402 without an upgradeUrl falls back to the billing page", () => {
     const text = describeError(parseApiError(402, headers(), { success: false, errorCode: "credits_exhausted", error: "x" }), { surface: "mcp" });
     assert.match(text, /https:\/\/betterfetch\.co\/dashboard\?tab=billing/);
+  });
+
+  describe("401 and 403 that aren't about the user's key", () => {
+    const keyAdvice = /BETTERFETCH_API_KEY|betterfetch_connect|login|remove|replace/;
+
+    test("403 (e.g. an edge or WAF page) gets its own code and a generic message", () => {
+      const e = parseApiError(403, headers(), "<html><body>Forbidden</body></html>");
+      assert.equal(e.code, "forbidden");
+      for (const key of [envKey, fileKey, null]) {
+        const text = describeError(e, { key, surface: "mcp", action: "Scrape" });
+        assert.doesNotMatch(text, keyAdvice, text);
+        assert.match(text, /403/);
+      }
+    });
+
+    test("a backend 401 the router passed through (body has `handler`) isn't blamed on the key", () => {
+      // The current router copies an upstream status >= 400 and adds `handler` to the body.
+      const body = { detail: "invalid bearer token", handler: "generic", operation: "scrape", creditsUsed: 0 };
+      const e = parseApiError(401, headers(), body);
+      assert.equal(e.code, "upstream_error");
+      for (const key of [envKey, fileKey]) {
+        for (const surface of ["mcp", "cli"]) {
+          const text = describeError(e, { key, surface, action: "Scrape" });
+          assert.doesNotMatch(text, keyAdvice, text);
+          assert.match(text, /invalid bearer token/);
+          assert.match(text, /HTTP 401/);
+        }
+      }
+    });
+
+    test("router 401s keep the key advice: {detail}, the envelope, or an explicit errorCode", () => {
+      const bodies = [
+        { detail: "Invalid or revoked API key" },
+        ENVELOPES.unauthorized.body,
+        { success: false, errorCode: "unauthorized", error: "Invalid or revoked API key", handler: "generic" },
+      ];
+      for (const body of bodies) {
+        const e = parseApiError(401, headers(), body);
+        assert.equal(e.code, "unauthorized", JSON.stringify(body));
+        assert.match(describeError(e, { key: envKey, surface: "mcp" }), /remove BETTERFETCH_API_KEY/);
+      }
+    });
   });
 
   test("no shape yields 'Unknown error'", () => {

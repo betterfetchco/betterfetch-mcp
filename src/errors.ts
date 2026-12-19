@@ -84,15 +84,19 @@ function summarizeBodyText(raw: string): string | undefined {
   return firstLine.length > 200 ? `${firstLine.slice(0, 200)}…` : firstLine;
 }
 
-function codeFromStatus(status: number, message: string | undefined): string {
+/** `fromBackend`: the body has `handler`, so the router copied a scraping backend's status. */
+function codeFromStatus(status: number, message: string | undefined, fromBackend: boolean): string {
   if (status < 400) return "failed"; // e.g. 200 with success: false and no errorCode
   switch (status) {
     case 400:
     case 422:
       return "invalid_request";
     case 401:
+      // The router rejects bad keys itself, before routing. A backend's 401 is about the
+      // router's own credentials for that backend, not the user's key.
+      return fromBackend ? "upstream_error" : "unauthorized";
     case 403:
-      return "unauthorized";
+      return "forbidden"; // the router never sends 403: an edge, proxy or firewall did
     case 402:
       return "credits_exhausted";
     case 404:
@@ -141,7 +145,8 @@ export function parseApiError(status: number, headers: HeaderLike, body: unknown
   }
   if (!message) message = status < 400 ? "no error details were returned" : statusLine(status);
 
-  const error: ApiError = { status, code: pick("errorCode") ?? codeFromStatus(status, message), message };
+  const code = pick("errorCode") ?? codeFromStatus(status, message, typeof obj.handler === "string");
+  const error: ApiError = { status, code, message };
   const retryAfter = parseRetryAfter(headers.get("retry-after") ?? pick("retryAfter"));
   if (retryAfter !== undefined) error.retryAfterSeconds = retryAfter;
   const upgradeUrl = pick("upgradeUrl");
