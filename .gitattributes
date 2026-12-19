@@ -1,0 +1,3 @@
+# dist/ is committed (github: installs run it as-is); keep LF so the shebang works
+# and `npm run check:dist` sees no line-ending diff on Windows checkouts.
+* text=auto eol=lf

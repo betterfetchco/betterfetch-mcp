@@ -4,8 +4,10 @@
   "description": "Official BetterFetch MCP server \u2014 scrape Amazon (structured JSON) and any website (clean Markdown) with 1-click onboarding.",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc && chmod +x dist/index.js",
-    "prepare": "npm run build",
+    "compile": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
+    "check:dist": "npm run compile && git diff --exit-code -- dist",
+    "test": "npm run compile && node --test",
+    "prepublishOnly": "npm test",
     "start": "node dist/index.js"
   },
   "repository": {
@@ -37,8 +39,7 @@
     "typescript": "^7.0.2"
   },
   "bin": {
-    "betterfetch-mcp": "dist/index.js",
-    "mcp": "dist/index.js"
+    "betterfetch-mcp": "dist/index.js"
   },
   "files": [
     "dist",
