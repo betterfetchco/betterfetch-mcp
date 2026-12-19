@@ -68,13 +68,20 @@ function issuesFrom(value: unknown): Issue[] {
     if (!isRecord(item)) return [];
     let field = text(item.field) ?? text(item.param) ?? text(item.path);
     if (!field && Array.isArray(item.loc)) {
-      const loc = item.loc.map((part) => String(part));
-      if (loc.length > 1 && LOCATION_PREFIXES.has(loc[0])) loc.shift();
-      field = loc.join(".") || undefined;
+      const loc: unknown[] = [...item.loc];
+      if (loc.length > 1 && LOCATION_PREFIXES.has(String(loc[0]))) loc.shift();
+      // ["body", 12] (invalid JSON) points at a character in the body, not a field.
+      if (typeof loc[0] !== "number") field = loc.map(String).join(".") || undefined;
     }
     const message = text(item.msg) ?? text(item.message);
     return field || message ? [{ field, message }] : [];
   });
+}
+
+/** True when `message` names one of the issues' fields, or none of them has a field. */
+function namesIssueFields(message: string, issues: Issue[]): boolean {
+  const names = issues.flatMap((issue) => (issue.field ? [issue.field.split(/[.[]/, 1)[0]] : []));
+  return names.length === 0 || names.some((name) => message.includes(name));
 }
 
 function summarizeBodyText(raw: string): string | undefined {
@@ -134,6 +141,9 @@ export function parseApiError(status: number, headers: HeaderLike, body: unknown
   const field = pick("field");
   if (field && !issues.some((issue) => issue.field === field)) issues.unshift({ field });
 
+  // The envelope's `error` already summarises its validation `detail`, naming each field:
+  // the issue list is added only when `error` names none of their fields.
+  const envelope = obj.success === false && text(obj.error) !== undefined;
   let message = pick("error") ?? pick("message") ?? text(obj.detail);
   if (typeof body === "string") message ??= summarizeBodyText(body);
   if (issues.length > 0) {
@@ -141,7 +151,7 @@ export function parseApiError(status: number, headers: HeaderLike, body: unknown
       .map((issue) => (issue.field && issue.message ? `${issue.field}: ${issue.message}` : issue.message ?? issue.field))
       .join("; ");
     if (!message) message = listed;
-    else if (!message.includes(listed)) message = `${message}: ${listed}`;
+    else if (envelope ? !namesIssueFields(message, issues) : !message.includes(listed)) message = `${message}: ${listed}`;
   }
   if (!message) message = status < 400 ? "no error details were returned" : statusLine(status);
 
@@ -216,7 +226,11 @@ function unauthorizedMessage(error: ApiError, options: DescribeOptions): string 
 /** One readable explanation of a failed call, with what to do next. */
 export function describeError(error: ApiError, options: DescribeOptions): string {
   const action = options.action ?? "Request";
-  const retry = error.retryAfterSeconds !== undefined ? ` Retry in ${error.retryAfterSeconds} s.` : "";
+  // Some router messages already end with "retry after N seconds".
+  const retry =
+    error.retryAfterSeconds !== undefined && !/\bretry after\b/i.test(error.message)
+      ? ` Retry in ${error.retryAfterSeconds} s.`
+      : "";
   switch (error.code) {
     case "unauthorized":
       return unauthorizedMessage(error, options);
@@ -224,8 +238,13 @@ export function describeError(error: ApiError, options: DescribeOptions): string
       const plan = error.planId ? ` on the ${error.planId} plan` : "";
       return `Your BetterFetch credits are used up${plan}. Upgrade at ${error.upgradeUrl ?? PUBLIC_BILLING_URL} or wait for the monthly reset.`;
     }
-    case "rate_limited":
-      return `${sentence(`BetterFetch rate limit reached: ${error.message}`)}${retry} Higher plans allow more requests per minute: ${PUBLIC_BILLING_URL}`;
+    case "rate_limited": {
+      // Only the account's requests-per-minute limit depends on the plan. Calls made
+      // without a key (pairing) and per-address throttles don't.
+      const planLimit = Boolean(options.key) && !/\bfrom this address\b/i.test(error.message);
+      const upsell = planLimit ? ` Higher plans allow more requests per minute: ${PUBLIC_BILLING_URL}` : "";
+      return `${sentence(`BetterFetch rate limit reached: ${error.message}`)}${retry}${upsell}`;
+    }
     case "concurrency_limited":
       return `${sentence(`Too many BetterFetch requests at once: ${error.message}`)}${retry} Run fewer requests in parallel, or upgrade for more concurrency: ${PUBLIC_BILLING_URL}`;
     case "invalid_request":

@@ -250,6 +250,27 @@ describe("with a saved (paired) key", () => {
     assert.equal(mock.requestsTo(SCRAPE)[0].headers.authorization, "Bearer bf_live_saved");
   });
 
+  test("a per-address pairing throttle says when to retry, without a plan upsell", async () => {
+    mock.respond("POST /api/v1/auth/device/start", {
+      status: 429,
+      headers: { "Retry-After": "60" },
+      body: {
+        success: false,
+        errorCode: "rate_limited",
+        error: "Too many pairing requests from this address; retry after 60 seconds",
+        requestId: "req_pair",
+        creditsUsed: 0,
+        retryAfter: 60,
+        detail: "Too many pairing requests from this address; retry after 60 seconds",
+      },
+    });
+    const result = await client.callTool({ name: "betterfetch_connect", arguments: {} });
+    const text = toolText(result);
+    assert.equal(result.isError, true);
+    assert.match(text, /retry after 60 seconds/);
+    assert.doesNotMatch(text, /Higher plans|tab=billing/, text);
+  });
+
   test("betterfetch_connect keeps polling through a 5xx", async () => {
     mock.respond(
       POLL,

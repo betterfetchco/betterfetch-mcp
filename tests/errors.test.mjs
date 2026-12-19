@@ -87,6 +87,55 @@ describe("parseApiError: envelope ({success:false, errorCode, error, requestId})
   });
 });
 
+describe("router-contract envelope bodies (captured)", () => {
+  for (const name of ["value_error_geo", "extra_forbidden", "missing_url", "json_invalid", "list_index", "many"]) {
+    test(`${name}: the envelope's error (which names any bad field) is the message, said once`, () => {
+      const { status, body } = ENVELOPES[name];
+      const e = parseApiError(status, headers(), body);
+      assert.equal(e.code, "invalid_request");
+      assert.equal(e.message, body.error);
+      assert.equal(describeError(e, { surface: "mcp", action: "Scrape" }), `BetterFetch rejected the request: ${body.error}.`);
+    });
+  }
+
+  test("fields still come from the envelope's detail list", () => {
+    const fields = (name) => parseApiError(400, headers(), ENVELOPES[name].body).fields;
+    assert.deepEqual(fields("value_error_geo"), ["geo"]);
+    assert.deepEqual(fields("missing_url"), ["url"]);
+    assert.deepEqual(fields("many"), ["url", "foo", "bar", "baz", "qux"]);
+    assert.equal(fields("json_invalid"), undefined, "loc ['body', 1] is a position in the body, not a field");
+  });
+
+  test("per-address throttles (pairing, failed keys) don't upsell a plan or repeat the wait", () => {
+    for (const name of ["auth_failure_throttle", "pairing_start_throttle", "pairing_poll_throttle"]) {
+      const { status, retryAfter, body } = ENVELOPES[name];
+      const e = parseApiError(status, headers({ "Retry-After": retryAfter }), body);
+      assert.equal(e.code, "rate_limited");
+      for (const key of [envKey, null]) {
+        const text = describeError(e, { key, surface: "mcp", action: "Scrape" });
+        assert.doesNotMatch(text, /Higher plans|tab=billing/, text);
+        assert.match(text, /from this address; retry after 60 seconds/);
+        assert.doesNotMatch(text, /Retry in 60 s/, "the wait is said once");
+      }
+    }
+  });
+
+  test("the account's requests-per-minute limit still points at higher plans", () => {
+    const { status, retryAfter, body } = ENVELOPES.account_rpm;
+    const e = parseApiError(status, headers({ "Retry-After": retryAfter }), body);
+    const text = describeError(e, { key: envKey, surface: "mcp", action: "Scrape" });
+    assert.match(text, /Rate limit exceeded \(1 requests\/min\)\. Retry in 60 s\./);
+    assert.match(text, /Higher plans allow more requests per minute/);
+  });
+
+  test("a rate limit on a call made without a key (pairing) doesn't upsell", () => {
+    const e = parseApiError(429, headers({ "Retry-After": "30" }), { detail: "rate limit exceeded" });
+    const text = describeError(e, { surface: "mcp", action: "Pairing" });
+    assert.match(text, /Retry in 30 s/);
+    assert.doesNotMatch(text, /Higher plans/);
+  });
+});
+
 describe("parseApiError: other bodies never produce an empty message", () => {
   test("plain-text 500", () => {
     const e = parseApiError(500, headers(), "Internal Server Error");
