@@ -28,7 +28,10 @@ jobs:
       - run: npm ci
       - name: Committed dist/ matches a fresh compile
         run: npm run check:dist
+      # bash fails on the first failing command; pwsh (the Windows default)
+      # reports only the last command's exit code.
       - name: Smoke test the CLI
+        shell: bash
         run: |
           node dist/index.js --version
           node dist/index.js --help
@@ -64,9 +67,11 @@ jobs:
           npx -y "$SPEC" --version
           echo "cold start: $((SECONDS - start)) s"
           npx -y "$SPEC" --help
+      # npx is a batch file (npx.cmd): without `call`, cmd.exe never returns
+      # from it to the next line.
       - name: npx --version and --help (cmd.exe, as Windows MCP clients run it)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          npx -y %SPEC% --version || exit /b 1
-          npx -y %SPEC% --help || exit /b 1
+          call npx -y %SPEC% --version || exit /b 1
+          call npx -y %SPEC% --help || exit /b 1
