@@ -1,21 +1,24 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { API_KEY_ENV } from "./constants.js";
 export function credentialsPath() {
     return join(homedir(), ".betterfetch", "credentials.json");
 }
+export function envApiKey() {
+    return process.env[API_KEY_ENV]?.trim() || null;
+}
 export function loadApiKey() {
-    const fromEnv = process.env.BETTERFETCH_API_KEY?.trim();
+    const fromEnv = envApiKey();
     if (fromEnv)
-        return fromEnv;
+        return { value: fromEnv, source: "env" };
     const file = credentialsPath();
     if (!existsSync(file))
         return null;
     try {
         const parsed = JSON.parse(readFileSync(file, "utf8"));
-        return typeof parsed.apiKey === "string" && parsed.apiKey.trim()
-            ? parsed.apiKey.trim()
-            : null;
+        const apiKey = typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
+        return apiKey ? { value: apiKey, source: "file" } : null;
     }
     catch {
         return null;

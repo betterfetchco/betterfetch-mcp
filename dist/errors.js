@@ -1,0 +1,207 @@
+import { STATUS_CODES } from "node:http";
+import { API_KEY_ENV, DASHBOARD_URL, MAX_SCRAPE_TIMEOUT_MS, PUBLIC_BILLING_URL, RUN_COMMAND } from "./constants.js";
+export class BetterFetchApiError extends Error {
+    info;
+    constructor(info) {
+        super(info.message);
+        this.name = "BetterFetchApiError";
+        this.info = info;
+    }
+}
+function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function text(value) {
+    if (typeof value === "string")
+        return value.trim() || undefined;
+    if (typeof value === "number" && Number.isFinite(value))
+        return String(value);
+    return undefined;
+}
+/** Retry-After is either delta-seconds or an HTTP date. */
+export function parseRetryAfter(value, now = Date.now()) {
+    const raw = value?.trim();
+    if (!raw)
+        return undefined;
+    if (/^\d+$/.test(raw))
+        return Number(raw);
+    const at = Date.parse(raw);
+    return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
+}
+const LOCATION_PREFIXES = new Set(["body", "query", "path", "header", "headers"]);
+/** Validation issues from FastAPI (`detail: [{loc, msg}]`) or an envelope (`details` / `errors`). */
+function issuesFrom(value) {
+    if (!Array.isArray(value))
+        return [];
+    return value.flatMap((item) => {
+        if (typeof item === "string")
+            return item.trim() ? [{ message: item.trim() }] : [];
+        if (!isRecord(item))
+            return [];
+        let field = text(item.field) ?? text(item.param) ?? text(item.path);
+        if (!field && Array.isArray(item.loc)) {
+            const loc = item.loc.map((part) => String(part));
+            if (loc.length > 1 && LOCATION_PREFIXES.has(loc[0]))
+                loc.shift();
+            field = loc.join(".") || undefined;
+        }
+        const message = text(item.msg) ?? text(item.message);
+        return field || message ? [{ field, message }] : [];
+    });
+}
+function summarizeBodyText(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("<"))
+        return undefined; // empty bodies and HTML error pages
+    const firstLine = trimmed.split(/\r?\n/, 1)[0];
+    return firstLine.length > 200 ? `${firstLine.slice(0, 200)}…` : firstLine;
+}
+function codeFromStatus(status, message) {
+    if (status < 400)
+        return "failed"; // e.g. 200 with success: false and no errorCode
+    switch (status) {
+        case 400:
+        case 422:
+            return "invalid_request";
+        case 401:
+        case 403:
+            return "unauthorized";
+        case 402:
+            return "credits_exhausted";
+        case 404:
+            return "not_found";
+        case 408:
+        case 504:
+            return "timeout";
+        case 429:
+            return /concurren/i.test(message ?? "") ? "concurrency_limited" : "rate_limited";
+        case 502:
+            return "upstream_error";
+        case 503:
+            return "unavailable";
+        default:
+            return status >= 500 ? "server_error" : `http_${status}`;
+    }
+}
+export function statusLine(status) {
+    const reason = STATUS_CODES[status];
+    return reason ? `HTTP ${status} ${reason}` : `HTTP ${status}`;
+}
+/**
+ * Normalise a router error body. Handles the current FastAPI shapes
+ * (`{detail: "..."}`, `{detail: {errorCode, error, upgradeUrl}}`, `{detail: [{loc, msg}]}`),
+ * the envelope (`{success: false, errorCode, error, requestId}`) and non-JSON bodies.
+ */
+export function parseApiError(status, headers, body) {
+    const obj = isRecord(body) ? body : {};
+    const nested = isRecord(obj.detail) ? obj.detail : {};
+    const pick = (key) => text(obj[key]) ?? text(nested[key]);
+    const issues = [...issuesFrom(obj.detail), ...issuesFrom(obj.details), ...issuesFrom(obj.errors)];
+    const field = pick("field");
+    if (field && !issues.some((issue) => issue.field === field))
+        issues.unshift({ field });
+    let message = pick("error") ?? pick("message") ?? text(obj.detail);
+    if (typeof body === "string")
+        message ??= summarizeBodyText(body);
+    if (issues.length > 0) {
+        const listed = issues
+            .map((issue) => (issue.field && issue.message ? `${issue.field}: ${issue.message}` : issue.message ?? issue.field))
+            .join("; ");
+        if (!message)
+            message = listed;
+        else if (!message.includes(listed))
+            message = `${message}: ${listed}`;
+    }
+    if (!message)
+        message = status < 400 ? "no error details were returned" : statusLine(status);
+    const error = { status, code: pick("errorCode") ?? codeFromStatus(status, message), message };
+    const retryAfter = parseRetryAfter(headers.get("retry-after") ?? pick("retryAfter"));
+    if (retryAfter !== undefined)
+        error.retryAfterSeconds = retryAfter;
+    const upgradeUrl = pick("upgradeUrl");
+    if (upgradeUrl)
+        error.upgradeUrl = upgradeUrl;
+    const fields = issues.map((issue) => issue.field).filter((f) => Boolean(f));
+    if (fields.length > 0)
+        error.fields = fields;
+    const requestId = pick("requestId") ?? text(headers.get("x-request-id"));
+    if (requestId)
+        error.requestId = requestId;
+    const planId = pick("planId");
+    if (planId)
+        error.planId = planId;
+    return error;
+}
+/** Normalise a thrown fetch failure (or an already wrapped ApiError) into an ApiError. */
+export function toApiError(err, baseUrl) {
+    if (err instanceof BetterFetchApiError)
+        return err.info;
+    const where = baseUrl ? ` at ${baseUrl}` : "";
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        return { status: 0, code: "timeout", message: `BetterFetch${where} did not respond in time` };
+    }
+    const cause = err instanceof Error ? err.cause : undefined;
+    const detail = text(cause?.message) ?? text(cause?.code) ?? (err instanceof Error ? err.message : String(err));
+    return { status: 0, code: "network", message: `Could not reach BetterFetch${where} (${detail})` };
+}
+/** Failures worth retrying: no response, timeouts, rate limits and server-side errors. */
+export function isRetryable(error) {
+    return error.status === 0 || error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
+}
+function sentence(message) {
+    return /[.!?…]$/.test(message) ? message : `${message}.`;
+}
+function unauthorizedMessage(error, options) {
+    const reason = `(${error.message})`;
+    if (options.key?.source === "env") {
+        if (options.surface === "mcp") {
+            return [
+                `BetterFetch rejected the ${API_KEY_ENV} set in this MCP server's config ${reason}.`,
+                `Pairing can't fix this: ${API_KEY_ENV} takes precedence over a paired key.`,
+                `Ask the user to remove ${API_KEY_ENV} from the betterfetch entry in their MCP client config and restart the client (then call betterfetch_connect to pair), or to replace it with a current key from ${DASHBOARD_URL}.`,
+            ].join(" ");
+        }
+        return [
+            `BetterFetch rejected the ${API_KEY_ENV} environment variable ${reason}.`,
+            `It takes precedence over the key saved by \`${RUN_COMMAND} login\`, so remove it (also from any MCP client config that sets it) or replace it with a current key from ${DASHBOARD_URL}.`,
+        ].join(" ");
+    }
+    if (options.key?.source === "file") {
+        return options.surface === "mcp"
+            ? `BetterFetch rejected the saved API key ${reason}. Call betterfetch_connect to pair a new key, or run \`${RUN_COMMAND} login\` in a terminal.`
+            : `BetterFetch rejected the saved API key ${reason}. Run \`${RUN_COMMAND} login\` to pair a new key.`;
+    }
+    return sentence(`BetterFetch rejected the request ${reason}`);
+}
+/** One readable explanation of a failed call, with what to do next. */
+export function describeError(error, options) {
+    const action = options.action ?? "Request";
+    const retry = error.retryAfterSeconds !== undefined ? ` Retry in ${error.retryAfterSeconds} s.` : "";
+    switch (error.code) {
+        case "unauthorized":
+            return unauthorizedMessage(error, options);
+        case "credits_exhausted": {
+            const plan = error.planId ? ` on the ${error.planId} plan` : "";
+            return `Your BetterFetch credits are used up${plan}. Upgrade at ${error.upgradeUrl ?? PUBLIC_BILLING_URL} or wait for the monthly reset.`;
+        }
+        case "rate_limited":
+            return `${sentence(`BetterFetch rate limit reached: ${error.message}`)}${retry} Higher plans allow more requests per minute: ${PUBLIC_BILLING_URL}`;
+        case "concurrency_limited":
+            return `${sentence(`Too many BetterFetch requests at once: ${error.message}`)}${retry} Run fewer requests in parallel, or upgrade for more concurrency: ${PUBLIC_BILLING_URL}`;
+        case "invalid_request":
+            return sentence(`BetterFetch rejected the request: ${error.message}`);
+        case "timeout": {
+            const hint = action === "Scrape" ? `, or raise timeout (up to ${MAX_SCRAPE_TIMEOUT_MS} ms)` : "";
+            return `${sentence(`${action} timed out: ${error.message}`)} Try again${hint}.`;
+        }
+        case "network":
+            return `${sentence(error.message)} Check the network connection and try again.`;
+        default: {
+            const showStatus = error.status >= 400 && !error.message.startsWith(`HTTP ${error.status}`);
+            const label = [error.code === "failed" ? undefined : error.code, showStatus ? `HTTP ${error.status}` : undefined]
+                .filter(Boolean)
+                .join(", ");
+            return `${sentence(`${action} failed${label ? ` (${label})` : ""}: ${error.message}`)}${retry}`;
+        }
+    }
+}

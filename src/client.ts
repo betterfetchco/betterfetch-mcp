@@ -1,7 +1,5 @@
-export const DEFAULT_API_BASE_URL =
-  (process.env.BETTERFETCH_API_URL || "https://betterfetch.co").replace(/\/$/, "");
-
-export const PUBLIC_BILLING_URL = "https://betterfetch.co/dashboard?tab=billing";
+import { DEFAULT_API_BASE_URL, DEFAULT_SCRAPE_TIMEOUT_MS } from "./constants.js";
+import { type ApiError, BetterFetchApiError, parseApiError, toApiError } from "./errors.js";
 
 export interface DeviceStartResponse {
   userCode: string;
@@ -19,19 +17,21 @@ export interface DevicePollResponse {
   creditsBalance?: number;
 }
 
+export interface Account {
+  planId: string;
+  planName: string;
+  creditsBalance: number;
+  monthlyCredits: number;
+  maxConcurrency: number;
+  rpmLimit: number;
+  creditsResetAt: string | null;
+  subscriptionStatus: string;
+  upgradeUrl: string;
+}
+
 export interface AccountUsageResponse {
   success: boolean;
-  account: {
-    planId: string;
-    planName: string;
-    creditsBalance: number;
-    monthlyCredits: number;
-    maxConcurrency: number;
-    rpmLimit: number;
-    creditsResetAt: string | null;
-    subscriptionStatus: string;
-    upgradeUrl: string;
-  };
+  account: Account;
 }
 
 export interface ScrapeParams {
@@ -47,94 +47,166 @@ export interface ScrapeParams {
 export interface ScrapeResult {
   httpStatus: number;
   body: Record<string, unknown>;
+  /** Set when the scrape did not succeed (any non-2xx, or `success: false`). */
+  error?: ApiError;
   creditsUsed?: number;
   creditsRemaining?: number;
   planId?: string;
+}
+
+/** Sent as X-Betterfetch-Client so usage is attributed to the MCP server or the CLI. */
+export type ClientSource = "mcp" | "cli";
+
+interface RawResponse {
+  status: number;
+  headers: Headers;
+  body: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function send(url: string, init: RequestInit, timeoutMs: number, baseUrl: string): Promise<RawResponse> {
+  try {
+    const resp = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    const text = await resp.text();
+    let body: unknown = text;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      // Not JSON (a proxy error page, a plain-text 500): keep the raw text.
+    }
+    return { status: resp.status, headers: resp.headers, body };
+  } catch (err) {
+    throw new BetterFetchApiError(toApiError(err, baseUrl));
+  }
+}
+
+/** The JSON object body of a 2xx response, or a BetterFetchApiError describing the failure. */
+function jsonBody(raw: RawResponse, what: string): Record<string, unknown> {
+  if (raw.status < 200 || raw.status >= 300) {
+    throw new BetterFetchApiError(parseApiError(raw.status, raw.headers, raw.body));
+  }
+  if (!isRecord(raw.body)) {
+    throw new BetterFetchApiError({
+      status: raw.status,
+      code: "invalid_response",
+      message: `BetterFetch returned an unexpected ${what} response`,
+    });
+  }
+  return raw.body;
+}
+
+function numberHeader(headers: Headers, name: string): number | undefined {
+  const value = headers.get(name);
+  if (value === null || value.trim() === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 export async function startDevicePairing(
   clientName = "MCP Client",
   apiBaseUrl = DEFAULT_API_BASE_URL
 ): Promise<DeviceStartResponse> {
-  const resp = await fetch(`${apiBaseUrl}/api/v1/auth/device/start`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ clientName }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!resp.ok) {
-    throw new Error(`Device pairing start failed (HTTP ${resp.status}): ${await resp.text()}`);
+  const raw = await send(
+    `${apiBaseUrl}/api/v1/auth/device/start`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientName }) },
+    15_000,
+    apiBaseUrl
+  );
+  const body = jsonBody(raw, "pairing");
+  if (typeof body.verificationUrl !== "string" || typeof body.pollToken !== "string" || typeof body.userCode !== "string") {
+    throw new BetterFetchApiError({
+      status: raw.status,
+      code: "invalid_response",
+      message: "BetterFetch returned an unexpected pairing response",
+    });
   }
-  return (await resp.json()) as DeviceStartResponse;
+  return body as unknown as DeviceStartResponse;
 }
 
 export async function pollDevicePairing(
   pollToken: string,
   apiBaseUrl = DEFAULT_API_BASE_URL
 ): Promise<DevicePollResponse> {
-  const resp = await fetch(`${apiBaseUrl}/api/v1/auth/device/poll`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pollToken }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!resp.ok) {
-    throw new Error(`Device pairing poll failed (HTTP ${resp.status}): ${await resp.text()}`);
+  const raw = await send(
+    `${apiBaseUrl}/api/v1/auth/device/poll`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pollToken }) },
+    15_000,
+    apiBaseUrl
+  );
+  const body = jsonBody(raw, "pairing");
+  if (typeof body.status !== "string") {
+    throw new BetterFetchApiError({
+      status: raw.status,
+      code: "invalid_response",
+      message: "BetterFetch returned an unexpected pairing response",
+    });
   }
-  return (await resp.json()) as DevicePollResponse;
+  return body as unknown as DevicePollResponse;
 }
 
 export async function fetchAccountUsage(
   apiKey: string,
-  apiBaseUrl = DEFAULT_API_BASE_URL
+  apiBaseUrl = DEFAULT_API_BASE_URL,
+  client: ClientSource = "mcp"
 ): Promise<AccountUsageResponse> {
-  const resp = await fetch(`${apiBaseUrl}/api/v1/account`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "X-Betterfetch-Client": "mcp",
-    },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!resp.ok) {
-    throw new Error(`Account lookup failed (HTTP ${resp.status}): ${await resp.text()}`);
+  const raw = await send(
+    `${apiBaseUrl}/api/v1/account`,
+    { method: "GET", headers: { Authorization: `Bearer ${apiKey}`, "X-Betterfetch-Client": client } },
+    15_000,
+    apiBaseUrl
+  );
+  const body = jsonBody(raw, "account");
+  if (!isRecord(body.account)) {
+    throw new BetterFetchApiError({
+      status: raw.status,
+      code: "invalid_response",
+      message: "BetterFetch returned an unexpected account response",
+    });
   }
-  return (await resp.json()) as AccountUsageResponse;
+  return body as unknown as AccountUsageResponse;
 }
 
+/**
+ * POST /api/v1/scrape. Resolves for every HTTP response (check `error`);
+ * rejects with BetterFetchApiError only when no response arrives.
+ */
 export async function callScrape(
   apiKey: string,
   params: ScrapeParams,
   apiBaseUrl = DEFAULT_API_BASE_URL
 ): Promise<ScrapeResult> {
-  const resp = await fetch(`${apiBaseUrl}/api/v1/scrape`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      "X-Betterfetch-Client": "mcp",
+  // The router allows up to `timeout` + 10 s upstream, plus its own bookkeeping.
+  const clientTimeoutMs = (params.timeout ?? DEFAULT_SCRAPE_TIMEOUT_MS) + 20_000;
+  const raw = await send(
+    `${apiBaseUrl}/api/v1/scrape`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "X-Betterfetch-Client": "mcp",
+      },
+      body: JSON.stringify(params),
     },
-    body: JSON.stringify(params),
-    signal: AbortSignal.timeout((params.timeout ?? 45_000) + 15_000),
-  });
+    clientTimeoutMs,
+    apiBaseUrl
+  );
 
-  const text = await resp.text();
-  let body: Record<string, unknown>;
-  try {
-    body = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    body = { success: false, error: text.slice(0, 500) };
-  }
-
-  const usedHeader = resp.headers.get("x-betterfetch-credits-used");
-  const remHeader = resp.headers.get("x-betterfetch-credits-remaining");
-  const planHeader = resp.headers.get("x-betterfetch-plan") || undefined;
-
+  const body = isRecord(raw.body) ? raw.body : {};
+  const ok = raw.status >= 200 && raw.status < 300 && body.success === true;
   return {
-    httpStatus: resp.status,
+    httpStatus: raw.status,
     body,
-    creditsUsed: usedHeader ? Number(usedHeader) : (body.creditsUsed as number | undefined),
-    creditsRemaining: remHeader ? Number(remHeader) : (body.creditsRemaining as number | undefined),
-    planId: planHeader,
+    ...(ok ? {} : { error: parseApiError(raw.status, raw.headers, raw.body) }),
+    creditsUsed:
+      numberHeader(raw.headers, "x-betterfetch-credits-used") ??
+      (typeof body.creditsUsed === "number" ? body.creditsUsed : undefined),
+    creditsRemaining:
+      numberHeader(raw.headers, "x-betterfetch-credits-remaining") ??
+      (typeof body.creditsRemaining === "number" ? body.creditsRemaining : undefined),
+    planId: raw.headers.get("x-betterfetch-plan") || undefined,
   };
 }

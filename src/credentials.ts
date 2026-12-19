@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { API_KEY_ENV } from "./constants.js";
 
 export interface StoredCredentials {
   apiKey: string;
@@ -8,21 +9,35 @@ export interface StoredCredentials {
   savedAt: string;
 }
 
+/**
+ * Where the key in use came from. An environment key (usually the `env` block
+ * of an MCP client config) always wins, so pairing can't replace it.
+ */
+export type KeySource = "env" | "file";
+
+export interface ApiKey {
+  value: string;
+  source: KeySource;
+}
+
 export function credentialsPath(): string {
   return join(homedir(), ".betterfetch", "credentials.json");
 }
 
-export function loadApiKey(): string | null {
-  const fromEnv = process.env.BETTERFETCH_API_KEY?.trim();
-  if (fromEnv) return fromEnv;
+export function envApiKey(): string | null {
+  return process.env[API_KEY_ENV]?.trim() || null;
+}
+
+export function loadApiKey(): ApiKey | null {
+  const fromEnv = envApiKey();
+  if (fromEnv) return { value: fromEnv, source: "env" };
 
   const file = credentialsPath();
   if (!existsSync(file)) return null;
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<StoredCredentials>;
-    return typeof parsed.apiKey === "string" && parsed.apiKey.trim()
-      ? parsed.apiKey.trim()
-      : null;
+    const apiKey = typeof parsed.apiKey === "string" ? parsed.apiKey.trim() : "";
+    return apiKey ? { value: apiKey, source: "file" } : null;
   } catch {
     return null;
   }
