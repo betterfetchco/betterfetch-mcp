@@ -1,6 +1,6 @@
 {
   "name": "@betterfetch/mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Official BetterFetch MCP server \u2014 scrape Amazon (structured JSON) and any website (clean Markdown) with 1-click onboarding.",
   "main": "dist/index.js",
   "scripts": {
