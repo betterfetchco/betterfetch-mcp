@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ["20", "lts/*"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Committed dist/ matches a fresh compile
+        run: npm run check:dist
+      - name: Smoke test the CLI
+        run: |
+          node dist/index.js --version
+          node dist/index.js --help
+      - name: Tests (node:test against a local mock router)
+        run: node --test
+      - name: Install the packed tarball and run its bin
+        shell: bash
+        run: |
+          tarball="$(npm pack --silent --pack-destination "$RUNNER_TEMP")"
+          cd "$RUNNER_TEMP"
+          npx -y "./$tarball" --version
+          npx -y "./$tarball" --help
+
+  # The documented install path: npx clones this commit from GitHub, installs
+  # production dependencies and runs the committed dist/ without compiling.
+  npx-github:
+    name: npx github install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      SPEC: github:${{ github.event.pull_request.head.repo.full_name || github.repository }}#${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - name: npx --version and --help (bash)
+        if: runner.os != 'Windows'
+        run: |
+          start=$SECONDS
+          npx -y "$SPEC" --version
+          echo "cold start: $((SECONDS - start)) s"
+          npx -y "$SPEC" --help
+      - name: npx --version and --help (cmd.exe, as Windows MCP clients run it)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          npx -y %SPEC% --version || exit /b 1
+          npx -y %SPEC% --help || exit /b 1
