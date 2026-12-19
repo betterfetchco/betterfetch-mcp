@@ -228,5 +228,9 @@ export function createServer() {
     return server;
 }
 export async function runMcpServer() {
+    if (process.stdin.isTTY) {
+        console.error(`BetterFetch MCP server ${VERSION} is running on stdio, waiting for an MCP client. ` +
+            `MCP clients start it for you; run \`${RUN_COMMAND} --help\` for CLI commands. Press Ctrl+C to exit.`);
+    }
     await createServer().connect(new StdioServerTransport());
 }
