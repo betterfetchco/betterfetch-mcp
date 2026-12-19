@@ -164,10 +164,10 @@ Get a free account at **[betterfetch.co](https://betterfetch.co)**.
 ```bash
 npm ci
 npm test               # compiles src/ to dist/, then runs the node:test suite against a mock API
-npm run check:dist     # fails if the committed dist/ differs from a fresh compile
+npm run check:dist     # fails if a fresh compile changes, adds or deletes any dist/ file that isn't committed
 ```
 
-`dist/` is committed because `npx github:` installs run it as-is. Commit the `dist/` changes `npm run compile` makes alongside your `src/` changes. The compile script is deliberately not called `build` or `prepare`: for `github:` installs that define either, npm first installs every dev dependency in the cloned repo (including TypeScript's 26 MB native compiler), which slows every user's first start.
+`dist/` is committed because `npx github:` installs run it as-is. Commit every `dist/` change `npm run compile` makes, new files included, alongside your `src/` changes; a module missing from `dist/` crashes every user's server on startup. The compile script is deliberately not called `build` or `prepare`: for `github:` installs that define either, npm first installs every dev dependency in the cloned repo (including TypeScript's 26 MB native compiler), which slows every user's first start.
 
 ## License
 
