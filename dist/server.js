@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { callScrape, fetchAccountUsage, pollDevicePairing, startDevicePairing } from "./client.js";
-import { API_KEY_ENV, DASHBOARD_URL, DEFAULT_API_BASE_URL, DEFAULT_SCRAPE_TIMEOUT_MS, MAX_SCRAPE_TIMEOUT_MS, MIN_SCRAPE_TIMEOUT_MS, PUBLIC_BILLING_URL, RUN_COMMAND, } from "./constants.js";
+import { API_AMAZON_SCRAPE_TIMEOUT_MS, API_DEFAULT_SCRAPE_TIMEOUT_MS, API_KEY_ENV, DASHBOARD_URL, DEFAULT_API_BASE_URL, MAX_SCRAPE_TIMEOUT_MS, MIN_SCRAPE_TIMEOUT_MS, PUBLIC_BILLING_URL, RUN_COMMAND, } from "./constants.js";
 import { credentialsPath, envApiKey, loadApiKey, saveApiKey } from "./credentials.js";
 import { describeError, toApiError } from "./errors.js";
 import { waitForApproval } from "./pairing.js";
@@ -99,7 +99,8 @@ export function createServer() {
                 .min(MIN_SCRAPE_TIMEOUT_MS)
                 .max(MAX_SCRAPE_TIMEOUT_MS)
                 .optional()
-                .describe(`Time budget in milliseconds, ${MIN_SCRAPE_TIMEOUT_MS} to ${MAX_SCRAPE_TIMEOUT_MS} (default ${DEFAULT_SCRAPE_TIMEOUT_MS}, the API default).`),
+                .describe(`Time budget in milliseconds, ${MIN_SCRAPE_TIMEOUT_MS} to ${MAX_SCRAPE_TIMEOUT_MS}. Omit it for the API's per-site ` +
+                `default (${API_DEFAULT_SCRAPE_TIMEOUT_MS} ms; ${API_AMAZON_SCRAPE_TIMEOUT_MS} ms for Amazon).`),
         },
         annotations: { openWorldHint: true },
     }, async (args) => {
@@ -115,7 +116,7 @@ export function createServer() {
                 mode: args.mode,
                 onlyMainContent: args.onlyMainContent,
                 render: args.render,
-                timeout: args.timeout ?? DEFAULT_SCRAPE_TIMEOUT_MS,
+                timeout: args.timeout,
             });
         }
         catch (err) {

@@ -1,4 +1,4 @@
-import { DEFAULT_API_BASE_URL, DEFAULT_SCRAPE_TIMEOUT_MS } from "./constants.js";
+import { DEFAULT_API_BASE_URL, MAX_SCRAPE_TIMEOUT_MS } from "./constants.js";
 import { BetterFetchApiError, parseApiError, toApiError } from "./errors.js";
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -78,12 +78,20 @@ export async function fetchAccountUsage(apiKey, apiBaseUrl = DEFAULT_API_BASE_UR
     return body;
 }
 /**
+ * How long to wait for a scrape response. The router allows up to `timeout` + 10 s
+ * upstream, plus its own bookkeeping; without a timeout it applies a per-site
+ * default, which is at most MAX_SCRAPE_TIMEOUT_MS.
+ */
+export function scrapeAbortMs(timeout) {
+    return (timeout ?? MAX_SCRAPE_TIMEOUT_MS) + 20_000;
+}
+/**
  * POST /api/v1/scrape. Resolves for every HTTP response (check `error`);
  * rejects with BetterFetchApiError only when no response arrives.
+ * An omitted `timeout` stays out of the body so the router picks the site's default.
  */
 export async function callScrape(apiKey, params, apiBaseUrl = DEFAULT_API_BASE_URL) {
-    // The router allows up to `timeout` + 10 s upstream, plus its own bookkeeping.
-    const clientTimeoutMs = (params.timeout ?? DEFAULT_SCRAPE_TIMEOUT_MS) + 20_000;
+    const clientTimeoutMs = scrapeAbortMs(params.timeout);
     const raw = await send(`${apiBaseUrl}/api/v1/scrape`, {
         method: "POST",
         headers: {

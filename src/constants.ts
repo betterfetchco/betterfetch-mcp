@@ -12,7 +12,12 @@ export const RUN_COMMAND = "npx -y github:betterfetchco/betterfetch-mcp";
 
 export const API_KEY_ENV = "BETTERFETCH_API_KEY";
 
-/** Bounds for the scrape `timeout`. The default matches the router's POST /api/v1/scrape default. */
-export const DEFAULT_SCRAPE_TIMEOUT_MS = 30_000;
+/**
+ * The scrape `timeout`. The MCP sends one only when the agent sets it, so the
+ * router applies its per-site default (generic and Amazon below; the tool
+ * description quotes them).
+ */
+export const API_DEFAULT_SCRAPE_TIMEOUT_MS = 30_000;
+export const API_AMAZON_SCRAPE_TIMEOUT_MS = 45_000;
 export const MIN_SCRAPE_TIMEOUT_MS = 5_000;
 export const MAX_SCRAPE_TIMEOUT_MS = 90_000;

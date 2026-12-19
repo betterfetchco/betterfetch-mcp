@@ -28,21 +28,31 @@ describe("with BETTERFETCH_API_KEY in the client config", () => {
   });
   beforeEach(() => mock.reset());
 
-  test("tool schema accepts 'uk' and documents the router's 30 s default timeout", async () => {
+  test("tool schema accepts 'uk' and documents the API's per-site default timeout", async () => {
     const { tools } = await client.listTools();
     const tool = tools.find((t) => t.name === "betterfetch_scrape");
     assert.ok(tool.inputSchema.properties.geo.enum.includes("uk"));
-    assert.match(tool.inputSchema.properties.timeout.description, /30000/);
+    const { description } = tool.inputSchema.properties.timeout;
+    assert.match(description, /per-site default/);
+    assert.match(description, /30000 ms; 45000 ms for Amazon/);
   });
 
-  test("geo 'uk' is sent as 'gb' and the default timeout is 30000 ms", async () => {
+  test("geo 'uk' is sent as 'gb', and an omitted timeout is left to the API's per-site default", async () => {
     mock.respond(SCRAPE, { body: { success: true, data: { markdown: "# Hello" }, handler: "generic" } });
     const { result, text } = await scrape(client, { geo: "uk" });
     assert.equal(result.isError, false, text);
     const [req] = mock.requestsTo(SCRAPE);
     assert.equal(req.body.geo, "gb");
-    assert.equal(req.body.timeout, 30000);
+    // Sending a default would pin Amazon (45 s on the router) to the generic 30 s.
+    assert.equal(req.body.timeout, undefined);
     assert.equal(req.headers["x-betterfetch-client"], "mcp");
+  });
+
+  test("an explicit timeout is sent as given", async () => {
+    mock.respond(SCRAPE, { body: { success: true, data: { markdown: "# Hello" }, handler: "generic" } });
+    const { result, text } = await scrape(client, { timeout: 60000 });
+    assert.equal(result.isError, false, text);
+    assert.equal(mock.requestsTo(SCRAPE)[0].body.timeout, 60000);
   });
 
   test("429 concurrency limit shows the reason and Retry-After", async () => {

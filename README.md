@@ -114,7 +114,7 @@ Create a key at [betterfetch.co/dashboard](https://betterfetch.co/dashboard) and
 
 | Tool | What it does | Credits |
 |---|---|---:|
-| `betterfetch_scrape` | Fetch a public URL. Amazon product and TikTok video URLs return structured JSON; other pages return Markdown. Options: `formats`, `geo` (`au`, `gb` or `us`; `uk` is accepted for `gb`), `mode`, `onlyMainContent`, `render`, `timeout` (5000 to 90000 ms, default 30000). | 1 on success, 0 on failure |
+| `betterfetch_scrape` | Fetch a public URL. Amazon product and TikTok video URLs return structured JSON; other pages return Markdown. Options: `formats`, `geo` (`au`, `gb` or `us`; `uk` is accepted for `gb`), `mode`, `onlyMainContent`, `render`, `timeout` (5000 to 90000 ms; when omitted the API uses its per-site default, 30000 ms or 45000 ms for Amazon). | 1 on success, 0 on failure |
 | `betterfetch_usage` | Your plan, remaining credits, reset date and rate limits. | 0 |
 | `betterfetch_connect` | Start or finish browser login without editing config files. | 0 |
 
