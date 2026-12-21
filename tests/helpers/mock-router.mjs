@@ -37,7 +37,7 @@ export async function startMockRouter() {
     }
     res.writeHead(responder.status ?? 200, {
       "content-type": responder.contentType ?? "application/json",
-      ...(responder.headers ?? {}),
+      ...responder.headers,
     });
     const payload = responder.body ?? {};
     res.end(typeof payload === "string" ? payload : JSON.stringify(payload));

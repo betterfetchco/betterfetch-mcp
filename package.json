@@ -7,8 +7,10 @@
     "compile": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
     "check:dist": "npm run compile && node scripts/check-dist.mjs",
     "test": "npm run compile && node --test",
-    "prepublishOnly": "npm test",
-    "start": "node dist/index.js"
+    "prepublishOnly": "bash scripts/deploy-gate.sh --tag \"v$npm_package_version\" -- npm run verify",
+    "start": "node dist/index.js",
+    "lint": "oxlint --deny-warnings src scripts tests",
+    "verify": "node scripts/check-source.mjs && npm run lint && npm run check:dist && node --test"
   },
   "repository": {
     "type": "git",
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "oxlint": "1.98.0",
     "typescript": "^7.0.2"
   },
   "bin": {
@@ -51,5 +54,13 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "packageManager": "npm@11.21.3",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.24.0",
+      "onFail": "warn"
+    }
   }
 }
