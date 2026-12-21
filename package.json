@@ -33,13 +33,13 @@
   },
   "homepage": "https://github.com/betterfetchco/betterfetch-mcp#readme",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "oxlint": "1.98.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "bin": {
     "betterfetch-mcp": "dist/index.js"
