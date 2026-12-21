@@ -3,3 +3,10 @@ node_modules/
 .env.local
 *.log
 .DS_Store
+
+# engineering-standard v1: gitignore/env.gitignore
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12

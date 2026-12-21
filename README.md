@@ -161,8 +161,12 @@ Get a free account at **[betterfetch.co](https://betterfetch.co)**.
 
 ## Development
 
+Use Node 24.24.0 and npm 11.21.3 for development. Installed clients still
+support Node 20 and later.
+
 ```bash
 npm ci
+npm run verify         # the complete local CI check
 npm test               # compiles src/ to dist/, then runs the node:test suite against a mock API
 npm run check:dist     # fails if a fresh compile changes, adds or deletes any dist/ file that isn't committed
 ```
